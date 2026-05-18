@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tareas</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <h1>Tareas</h1>
+  <div id="app"></div>
+
+  <script type="module">
+    import { reactive, html } from 'https://esm.sh/@arrow-js/core';
+
+    const API = "/tasks";
+
+    // Estado reactivo: Arrow.js observa cambios en estas propiedades
+    const state = reactive({
+      tasks: [],
+      title: "",
+      description: ""
+    });
+
+    // Recarga tareas desde la API — asignar state.tasks dispara la reactividad
+    async function loadTasks() {
+      const res = await fetch(API + "/");
+      state.tasks = await res.json();
+    }
+
+    async function submitTask(e) {
+      e.preventDefault();
+      await fetch(API + "/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: state.title, description: state.description }),
+      });
+      state.title = "";
+      state.description = "";
+      // Arrow.js actualiza el atributo "value" pero no la propiedad DOM .value
+      // después de que el usuario escribe — limpiamos el DOM directamente
+      document.getElementById("inp-title").value = "";
+      document.getElementById("inp-desc").value = "";
+      await loadTasks();
+    }
+
+    async function toggleDone(id, done) {
+      await fetch(`${API}/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done }),
+      });
+      await loadTasks();
+    }
+
+    async function deleteTask(id) {
+      await fetch(`${API}/${id}`, { method: "DELETE" });
+      await loadTasks();
+    }
+
+    // IMPORTANTE: el atributo class debe ser 100% dinámico o 100% estático.
+    // Arrow.js lanza "Invalid HTML position" si mezclas texto fijo con ${expresión}
+    // dentro del mismo atributo — e.g. class="row ${expr}" NO funciona.
+    function taskRow(task) {
+      return html`
+        <div class="${() => task.done ? 'row done' : 'row'}">
+          <div class="cell">
+            <input type="checkbox"
+              checked="${() => task.done}"
+              @change="${(e) => toggleDone(task.id, e.target.checked)}" />
+          </div>
+          <div class="cell">${() => task.title}</div>
+          <div class="cell">${() => task.description || ''}</div>
+          <div class="cell">
+            <button class="btn-del" @click="${() => deleteTask(task.id)}">Eliminar</button>
+          </div>
+        </div>
+      `;
+    }
+
+    const app = html`
+      <form @submit="${submitTask}">
+        <input id="inp-title" type="text"
+          placeholder="Título"
+          required
+          @input="${(e) => state.title = e.target.value}" />
+        <input id="inp-desc" type="text"
+          placeholder="Descripción (opcional)"
+          @input="${(e) => state.description = e.target.value}" />
+        <button type="submit" class="btn-add">Agregar</button>
+      </form>
+
+      <div class="grid">
+        <div class="row header">
+          <div class="cell">Hecho</div>
+          <div class="cell">Título</div>
+          <div class="cell">Descripción</div>
+          <div class="cell"></div>
+        </div>
+        ${() => state.tasks.length
+          ? state.tasks.map(taskRow)
+          : [html`<div class="row"><div class="cell empty">Sin tareas</div></div>`]
+        }
+      </div>
+    `;
+
+    app(document.getElementById("app"));
+    loadTasks();
+  </script>
+</body>
+</html>
